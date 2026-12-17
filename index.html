@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>50cc Heist & Tuning</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body { background: #111; color: #fff; overflow: hidden; display: flex; flex-direction: column; align-items: center; }
+    canvas { background: #2d4c2b; display: block; border-bottom: 2px solid #333; }
+    #hud {
+      position: fixed; top: 10px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; pointer-events: none; z-index: 10;
+    }
+    .panel {
+      background: rgba(15, 15, 20, 0.85); border: 1px solid #444;
+      padding: 10px 14px; border-radius: 10px; font-size: 14px; line-height: 1.5;
+    }
+    .money { color: #4ade80; font-weight: bold; }
+    .dirty { color: #facc15; font-weight: bold; }
+    .wanted { color: #f87171; font-weight: bold; letter-spacing: 2px; }
+    #prompt {
+      position: fixed; bottom: 25px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.85); border: 2px solid #38bdf8;
+      padding: 10px 20px; border-radius: 999px; font-size: 16px; font-weight: bold;
+      display: none; z-index: 10;
+    }
+    #garageModal {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8);
+      display: none; justify-content: center; align-items: center; z-index: 20;
+    }
+    .garageBox {
+      background: #1e1e26; border: 2px solid #555; border-radius: 14px;
+      padding: 20px; width: 420px; max-width: 92vw;
+    }
+    .garageBox h2 { margin-bottom: 6px; color: #38bdf8; }
+    .garageBox p.sub { font-size: 13px; color: #aaa; margin-bottom: 14px; }
+    .partRow {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #2a2a35; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px;
+    }
+    .partInfo strong { display: block; font-size: 14px; }
+    .partInfo span { font-size: 12px; color: #bbb; }
+    button {
+      background: #38bdf8; color: #000; border: none; padding: 8px 12px;
+      border-radius: 6px; font-weight: bold; cursor: pointer;
+    }
+    button:disabled { background: #555; color: #999; cursor: not-allowed; }
+    .closeBtn { background: #ef4444; color: #fff; width: 100%; margin-top: 10px; padding: 10px; }
+  </style>
+</head>
+<body>
+
+  <div id="hud">
+    <div class="panel">
+      <div>💵 Soldi puliti: <span class="money" id="cleanMoney">€ 250</span></div>
+      <div>💰 Soldi sporchi: <span class="dirty" id="dirtyMoney">€ 0</span></div>
+      <div>🏍️ Velocità: <span id="speedTxt">0</span> km/h</div>
+    </div>
+    <div class="panel" style="text-align: right;">
+      <div>Ricercato: <span class="wanted" id="wantedTxt">☆☆☆☆☆</span></div>
+      <div id="statusTxt" style="font-size: 12px; color: #cbd5e1;">WASD / Frecce: guida | E: interagisci</div>
+      <div id="progressTxt" style="font-size: 13px; color: #facc15; font-weight: bold;"></div>
+    </div>
+  </div>
+
+  <div id="prompt">Premi E</div>
+
+  <div id="garageModal">
+    <div class="garageBox">
+      <h2>🔧 Officina Tuning 50cc</h2>
+      <p class="sub">Usa i soldi puliti per potenziare il tuo motorino pezzo per pezzo.</p>
+      <div id="partsList"></div>
+      <button class="closeBtn" onclick="closeGarage()">Chiudi e torna in strada (ESC)</button>
+    </div>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Dimensioni mondo
+    const WORLD_W = 2400;
+    const WORLD_H = 1800;
+
+    // Giocatore (Moto 50cc)
+    const player = {
+      x: 420, y: 420,
+      angle: 0,
+      speed: 0,
+      cleanMoney: 250,
+      dirtyMoney: 0,
+      wanted: 0,
+      escapeTimer: 0,
+      robbing: null,
+      robProgress: 0
+    };
+
+    // Sistema Tuning 50cc
+    const tuning = {
+      cilindro: {
+        name: "Cilindro",
+        level: 0,
+        tiers: [
+          { label: "50cc Originale", price: 0, maxSpeed: 5.5, accel: 0.14 },
+          { label: "70cc Base", price: 300, maxSpeed: 7.0, accel: 0.19 },
+          { label: "70cc Intermedio", price: 650, maxSpeed: 8.5, accel: 0.25 },
+          { label: "80cc Trofeo", price: 1200, maxSpeed: 10.2, accel: 0.32 }
+        ]
+      },
+      marmitta: {
+        name: "Marmitta",
+        level: 0,
+        tiers: [
+          { label: "Scarico Originale", price: 0, maxSpeed: 0, accel: 0 },
+          { label: "Espansione Stradale", price: 200, maxSpeed: 0.9, accel: 0.04 },
+          { label: "Scarico Racing", price: 500, maxSpeed: 1.8, accel: 0.08 }
+        ]
+      },
+      carburatore: {
+        name: "Carburatore",
+        level: 0,
+        tiers: [
+          { label: "12mm Originale", price: 0, maxSpeed: 0, accel: 0 },
+          { label: "19mm Dell'Orto", price: 180, maxSpeed: 0.4, accel: 0.06 },
+          { label: "24mm Flat Slide", price: 450, maxSpeed: 1.0, accel: 0.12 }
+        ]
+      },
+      rapporti: {
+        name: "Rapporti (Pignone/Corona)",
+        level: 0,
+        tiers: [
+          { label: "Rapporti Corti", price: 0, maxSpeed: 0, accel: 0 },
+          { label: "Rapporti Medi", price: 150, maxSpeed: 0.8, accel: 0.01 },
+          { label: "Rapporti Lunghi", price: 380, maxSpeed: 1.7, accel: 0.02 }
+        ]
+      }
+    };
+
+    function getBikeStats() {
+      let maxSpeed = 0;
+      let accel = 0;
+      for (const k in tuning) {
+        const t = tuning[k].tiers[tuning[k].level];
+        maxSpeed += t.maxSpeed;
+        accel += t.accel;
+      }
+      return { maxSpeed, accel };
+    }
+
+    // Luoghi sulla mappa
+    const places = [
+      { id: 'garage', type: 'garage', name: 'Officina 50cc', x: 260, y: 260, w: 180, h: 120, color: '#0284c7' },
+      { id: 'hideout', type: 'hideout', name: 'Nascondiglio (Ricicla)', x: 2000, y: 1480, w: 190, h: 120, color: '#16a34a' },
+      { id: 'atm1', type: 'rob', name: 'Bancomat', x: 950, y: 310, w: 80, h: 60, color: '#eab308', reward: 220, duration: 2.2, stars: 1, cooldown: 0 },
+      { id: 'market', type: 'rob', name: 'Minimarket', x: 1650, y: 280, w: 140, h: 100, color: '#f97316', reward: 480, duration: 3.5, stars: 2, cooldown: 0 },
+      { id: 'atm2', type: 'rob', name: 'Bancomat Centro', x: 600, y: 1380, w: 80, h: 60, color: '#eab308', reward: 260, duration: 2.2, stars: 1, cooldown: 0 },
+      { id: 'bank', type: 'rob', name: 'BANCA CENTRALE', x: 1120, y: 820, w: 220, h: 140, color: '#dc2626', reward: 1200, duration: 5.0, stars: 3, cooldown: 0 }
+    ];
+
+    // Strade (per orientarsi e correre)
+    const roads = [
+      { x: 180, y: 390, w: 2040, h: 120 },
+      { x: 180, y: 1000, w: 2040, h: 120 },
+      { x: 180, y: 1500, w: 2040, h: 120 },
+      { x: 450, y: 150, w: 120, h: 1500 },
+      { x: 1150, y: 150, w: 120, h: 1500 },
+      { x: 1850, y: 150, w: 120, h: 1500 }
+    ];
+
+    // Polizia AI
+    let cops = [];
+    function syncCops() {
+      const targetCount = player.wanted === 0 ? 0 : Math.min(5, player.wanted + 1);
+      while (cops.length < targetCount) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 550;
+        cops.push({
+          x: Math.max(100, Math.min(WORLD_W - 100, player.x + Math.cos(angle) * dist)),
+          y: Math.max(100, Math.min(WORLD_H - 100, player.y + Math.sin(angle) * dist)),
+          angle: 0,
+          speed: 4.5 + Math.random() * 1.4,
+          siren: Math.random() * 10
+        });
+      }
+      if (player.wanted === 0) cops = [];
+    }
+
+    // Input tastiera
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k === 'e' && !garageOpen) handleInteract();
+      if (k === 'escape' && garageOpen) closeGarage();
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    // Officina UI
+    let garageOpen = false;
+    function openGarage() {
+      garageOpen = true;
+      player.speed = 0;
+      renderGarage();
+      document.getElementById('garageModal').style.display = 'flex';
+    }
+    function closeGarage() {
+      garageOpen = false;
+      document.getElementById('garageModal').style.display = 'none';
+    }
+    function renderGarage() {
+      const container = document.getElementById('partsList');
+      container.innerHTML = '';
+      for (const key in tuning) {
+        const part = tuning[key];
+        const curr = part.tiers[part.level];
+        const next = part.tiers[part.level + 1];
+        const row = document.createElement('div');
+        row.className = 'partRow';
+        row.innerHTML = `
+          <div class="partInfo">
+            <strong>${part.name}: ${curr.label}</strong>
+            <span>${next ? 'Prossimo: ' + next.label + ' (€' + next.price + ')' : 'Livello MASSIMO!'}</span>
+          </div>
+        `;
+        const btn = document.createElement('button');
+        if (!next) {
+          btn.textContent = 'MAX';
+          btn.disabled = true;
+        } else {
+          btn.textContent = `Compra €${next.price}`;
+          btn.disabled = player.cleanMoney < next.price;
+          btn.onclick = () => {
+            if (player.cleanMoney >= next.price) {
+              player.cleanMoney -= next.price;
+              part.level++;
+              renderGarage();
+            }
+          };
+        }
+        row.appendChild(btn);
+        container.appendChild(row);
+      }
+    }
+
+    function getNearPlace() {
+      for (const p of places) {
+        const cx = p.x + p.w / 2;
+        const cy = p.y + p.h / 2;
+        const dist = Math.hypot(player.x - cx, player.y - cy);
+        if (dist < Math.max(p.w, p.h) * 0.8 + 45) return p;
+      }
+      return null;
+    }
+
+    function handleInteract() {
+      const p = getNearPlace();
+      if (!p) return;
+
+      if (p.type === 'garage') {
+        openGarage();
+      } else if (p.type === 'hideout') {
+        if (player.dirtyMoney > 0) {
+          player.cleanMoney += player.dirtyMoney;
+          player.dirtyMoney = 0;
+          player.wanted = 0;
+          player.escapeTimer = 0;
+          syncCops();
+        }
+      } else if (p.type === 'rob' && p.cooldown <= 0 && !player.robbing) {
+        player.robbing = p;
+        player.robProgress = 0;
+      }
+    }
+
+    // Loop di gioco
+    let lastTime = performance.now();
+    function update(dt) {
+      if (garageOpen) return;
+
+      const stats = getBikeStats();
+      const up = keys['w'] || keys['arrowup'];
+      const down = keys['s'] || keys['arrowdown'];
+      const left = keys['a'] || keys['arrowleft'];
+      const right = keys['d'] || keys['arrowright'];
+
+      if (up) player.speed += stats.accel;
+      else if (down) player.speed -= stats.accel * 1.1;
+      else player.speed *= 0.96;
+
+      player.speed = Math.max(-2.5, Math.min(stats.maxSpeed, player.speed));
+
+      if (Math.abs(player.speed) > 0.2) {
+        const turnRate = 0.055 * (player.speed >= 0 ? 1 : -1);
+        if (left) player.angle -= turnRate;
+        if (right) player.angle += turnRate;
+      }
+
+      player.x += Math.cos(player.angle) * player.speed;
+      player.y += Math.sin(player.angle) * player.speed;
+
+      player.x = Math.max(25, Math.min(WORLD_W - 25, player.x));
+      player.y = Math.max(25, Math.min(WORLD_H - 25, player.y));
+
+      // Cooldown rapine
+      for (const p of places) {
+        if (p.cooldown > 0) p.cooldown = Math.max(0, p.cooldown - dt);
+      }
+
+      // Logica rapina in corso
+      if (player.robbing) {
+        const p = player.robbing;
+        const cx = p.x + p.w / 2;
+        const cy = p.y + p.h / 2;
+        if (Math.hypot(player.x - cx, player.y - cy) > Math.max(p.w, p.h) * 0.9 + 60) {
+          player.robbing = null;
+          player.robProgress = 0;
+        } else {
+          player.robProgress += dt;
+          if (player.robProgress >= p.duration) {
+            player.dirtyMoney += p.reward;
+            player.wanted = Math.min(5, Math.max(player.wanted, p.stars));
+            player.escapeTimer = 15;
+            p.cooldown = 20;
+            player.robbing = null;
+            player.robProgress = 0;
+            syncCops();
+          }
+        }
+      }
+
+      // Polizia AI
+      let closestCop = Infinity;
+      for (const c of cops) {
+        c.siren += dt * 8;
+        const dx = player.x - c.x;
+        const dy = player.y - c.y;
+        const dist = Math.hypot(dx, dy);
+        closestCop = Math.min(closestCop, dist);
+
+        c.angle = Math.atan2(dy, dx);
+        const speedBoost = player.wanted * 0.35;
+        c.x += Math.cos(c.angle) * (c.speed + speedBoost);
+        c.y += Math.sin(c.angle) * (c.speed + speedBoost);
+
+        // Arrestato!
+        if (dist < 28) {
+          player.dirtyMoney = 0;
+          player.wanted = 0;
+          player.escapeTimer = 0;
+          player.x = 420;
+          player.y = 420;
+          player.speed = 0;
+          syncCops();
+          break;
+        }
+      }
+
+      // Fuga dalla polizia
+      if (player.wanted > 0) {
+        if (closestCop > 450) {
+          player.escapeTimer -= dt;
+          if (player.escapeTimer <= 0) {
+            player.wanted = 0;
+            syncCops();
+          }
+        } else {
+          player.escapeTimer = 15;
+        }
+      }
+
+      // Aggiorna HUD
+      document.getElementById('cleanMoney').textContent = `€ ${player.cleanMoney}`;
+      document.getElementById('dirtyMoney').textContent = `€ ${player.dirtyMoney}`;
+      document.getElementById('speedTxt').textContent = Math.round(Math.abs(player.speed) * 14);
+      document.getElementById('wantedTxt').textContent = '★'.repeat(player.wanted) + '☆'.repeat(5 - player.wanted);
+
+      const progEl = document.getElementById('progressTxt');
+      if (player.robbing) {
+        const pct = Math.min(100, Math.round((player.robProgress / player.robbing.duration) * 100));
+        progEl.textContent = `Rapina in corso... ${pct}% (non ti allontanare!)`;
+      } else if (player.wanted > 0 && closestCop > 450) {
+        progEl.textContent = `Stai seminando la polizia: ${Math.ceil(player.escapeTimer)}s`;
+      } else {
+        progEl.textContent = '';
+      }
+
+      const near = getNearPlace();
+      const promptEl = document.getElementById('prompt');
+      if (near && !player.robbing) {
+        if (near.type === 'garage') promptEl.textContent = 'Premi E per aprire l\'Officina Tuning';
+        else if (near.type === 'hideout') promptEl.textContent = player.dirtyMoney > 0 ? 'Premi E per riciclare i soldi e azzerare le stelle' : 'Nascondiglio (porta qui i soldi sporchi)';
+        else if (near.type === 'rob') {
+          promptEl.textContent = near.cooldown > 0 ? `In ricarica (${Math.ceil(near.cooldown)}s)` : `Premi E per rapinare ${near.name} (+€${near.reward})`;
+        }
+        promptEl.style.display = 'block';
+      } else {
+        promptEl.style.display = 'none';
+      }
+    }
+
+    function draw() {
+      const camX = Math.max(0, Math.min(WORLD_W - canvas.width, player.x - canvas.width / 2));
+      const camY = Math.max(0, Math.min(WORLD_H - canvas.height, player.y - canvas.height / 2));
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(-camX, -camY);
+
+      // Sfondo erba
+      ctx.fillStyle = '#2d4c2b';
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      // Strade
+      ctx.fillStyle = '#333';
+      for (const r of roads) {
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+      }
+
+      // Linee tratteggiate
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([22, 18]);
+      for (const r of roads) {
+        ctx.beginPath();
+        if (r.w > r.h) {
+          ctx.moveTo(r.x, r.y + r.h / 2);
+          ctx.lineTo(r.x + r.w, r.y + r.h / 2);
+        } else {
+          ctx.moveTo(r.x + r.w / 2, r.y);
+          ctx.lineTo(r.x + r.w / 2, r.y + r.h);
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Edifici
+      for (const p of places) {
+        ctx.fillStyle = p.cooldown > 0 ? '#555' : p.color;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.name, p.x + p.w / 2, p.y + p.h / 2 + 5);
+      }
+
+      // Polizia
+      for (const c of cops) {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.angle);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-18, -11, 36, 22);
+        ctx.fillStyle = Math.sin(c.siren) > 0 ? '#ef4444' : '#3b82f6';
+        ctx.fillRect(-4, -9, 8, 18);
+        ctx.restore();
+      }
+
+      // Moto 50cc (Player)
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.rotate(player.angle);
+      // Ruote
+      ctx.fillStyle = '#111';
+      ctx.fillRect(-16, -4, 10, 8);
+      ctx.fillRect(6, -4, 10, 8);
+      // Telaio moto
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-10, -5, 20, 10);
+      // Manubrio
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(5, -10, 3, 20);
+      // Pilota
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(-2, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
