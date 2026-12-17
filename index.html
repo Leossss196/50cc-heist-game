@@ -3,51 +3,67 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>50cc Heist & Tuning</title>
+  <title>50cc Heist & Tuning 3D</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
-    body { background: #111; color: #fff; overflow: hidden; display: flex; flex-direction: column; align-items: center; }
-    canvas { background: #2d4c2b; display: block; border-bottom: 2px solid #333; }
+    body { background: #0b1120; color: #fff; overflow: hidden; }
+    canvas#gameCanvas { display: block; width: 100vw; height: 100vh; }
     #hud {
-      position: fixed; top: 10px; left: 10px; right: 10px;
+      position: fixed; top: 12px; left: 12px; right: 12px;
       display: flex; justify-content: space-between; pointer-events: none; z-index: 10;
     }
     .panel {
-      background: rgba(15, 15, 20, 0.85); border: 1px solid #444;
-      padding: 10px 14px; border-radius: 10px; font-size: 14px; line-height: 1.5;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid #334155;
+      padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5;
+      backdrop-filter: blur(6px); box-shadow: 0 4px 16px rgba(0,0,0,0.4);
     }
     .money { color: #4ade80; font-weight: bold; }
     .dirty { color: #facc15; font-weight: bold; }
     .wanted { color: #f87171; font-weight: bold; letter-spacing: 2px; }
+    #speedo {
+      position: fixed; bottom: 18px; left: 18px;
+      background: rgba(15, 23, 42, 0.85); border: 2px solid #38bdf8;
+      padding: 10px 18px; border-radius: 12px; z-index: 10; text-align: center;
+      pointer-events: none;
+    }
+    #speedVal { font-size: 28px; font-weight: 900; color: #38bdf8; line-height: 1; }
+    #speedUnit { font-size: 11px; color: #94a3b8; }
+    #minimap {
+      position: fixed; bottom: 18px; right: 18px;
+      width: 150px; height: 150px; border-radius: 12px;
+      border: 2px solid #475569; background: rgba(15,23,42,0.85); z-index: 10;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+    }
     #prompt {
-      position: fixed; bottom: 25px; left: 50%; transform: translateX(-50%);
-      background: rgba(0, 0, 0, 0.85); border: 2px solid #38bdf8;
-      padding: 10px 20px; border-radius: 999px; font-size: 16px; font-weight: bold;
-      display: none; z-index: 10;
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.9); border: 2px solid #38bdf8;
+      padding: 10px 22px; border-radius: 999px; font-size: 15px; font-weight: bold;
+      display: none; z-index: 10; box-shadow: 0 4px 20px rgba(56,189,248,0.35);
     }
     #garageModal {
-      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8);
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82);
       display: none; justify-content: center; align-items: center; z-index: 20;
     }
     .garageBox {
-      background: #1e1e26; border: 2px solid #555; border-radius: 14px;
-      padding: 20px; width: 420px; max-width: 92vw;
+      background: #1e293b; border: 2px solid #38bdf8; border-radius: 16px;
+      padding: 22px; width: 440px; max-width: 92vw;
     }
-    .garageBox h2 { margin-bottom: 6px; color: #38bdf8; }
-    .garageBox p.sub { font-size: 13px; color: #aaa; margin-bottom: 14px; }
+    .garageBox h2 { margin-bottom: 4px; color: #38bdf8; }
+    .garageBox p.sub { font-size: 13px; color: #cbd5e1; margin-bottom: 14px; }
     .partRow {
       display: flex; justify-content: space-between; align-items: center;
-      background: #2a2a35; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px;
+      background: #334155; padding: 10px 12px; border-radius: 10px; margin-bottom: 8px;
     }
     .partInfo strong { display: block; font-size: 14px; }
-    .partInfo span { font-size: 12px; color: #bbb; }
+    .partInfo span { font-size: 12px; color: #cbd5e1; }
     button {
       background: #38bdf8; color: #000; border: none; padding: 8px 12px;
       border-radius: 6px; font-weight: bold; cursor: pointer;
     }
-    button:disabled { background: #555; color: #999; cursor: not-allowed; }
+    button:disabled { background: #64748b; color: #cbd5e1; cursor: not-allowed; }
     .closeBtn { background: #ef4444; color: #fff; width: 100%; margin-top: 10px; padding: 10px; }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
 
@@ -55,211 +71,382 @@
     <div class="panel">
       <div>💵 Soldi puliti: <span class="money" id="cleanMoney">€ 250</span></div>
       <div>💰 Soldi sporchi: <span class="dirty" id="dirtyMoney">€ 0</span></div>
-      <div>🏍️ Velocità: <span id="speedTxt">0</span> km/h</div>
+      <div style="font-size:12px; color:#94a3b8;">Cilindrata: <span id="ccTxt" style="color:#fff;font-weight:bold;">50cc Originale</span></div>
     </div>
     <div class="panel" style="text-align: right;">
       <div>Ricercato: <span class="wanted" id="wantedTxt">☆☆☆☆☆</span></div>
-      <div id="statusTxt" style="font-size: 12px; color: #cbd5e1;">WASD / Frecce: guida | E: interagisci</div>
+      <div style="font-size: 12px; color: #cbd5e1;">WASD: guida | SPAZIO: impenna | E: interagisci</div>
       <div id="progressTxt" style="font-size: 13px; color: #facc15; font-weight: bold;"></div>
     </div>
   </div>
 
+  <div id="speedo">
+    <div id="speedVal">0</div>
+    <div id="speedUnit">KM/H</div>
+  </div>
+
+  <canvas id="minimap" width="150" height="150"></canvas>
   <div id="prompt">Premi E</div>
 
   <div id="garageModal">
     <div class="garageBox">
       <h2>🔧 Officina Tuning 50cc</h2>
-      <p class="sub">Usa i soldi puliti per potenziare il tuo motorino pezzo per pezzo.</p>
+      <p class="sub">Potenzia il tuo motard pezzo per pezzo con i soldi puliti!</p>
       <div id="partsList"></div>
       <button class="closeBtn" onclick="closeGarage()">Chiudi e torna in strada (ESC)</button>
     </div>
   </div>
 
-  <canvas id="game"></canvas>
-
   <script>
-    const canvas = document.getElementById('game');
-    const ctx = canvas.getContext('2d');
+    // --- SCENA 3D ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x64b5f6);
+    scene.fog = new THREE.FogExp2(0x8ecae6, 0.0042);
 
-    function resize() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.4, 550);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.domElement.id = 'gameCanvas';
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Luci
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x2e4d29, 0.9);
+    scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xfff7ed, 1.15);
+    sun.position.set(120, 180, 90);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -220; sun.shadow.camera.right = 220;
+    sun.shadow.camera.top = 220; sun.shadow.camera.bottom = -220;
+    scene.add(sun);
+
+    // Terreno
+    const WORLD_HALF = 230;
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(WORLD_HALF * 2, WORLD_HALF * 2),
+      new THREE.MeshLambertMaterial({ color: 0x2b5828 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Strade con marciapiedi
+    const roadMat = new THREE.MeshLambertMaterial({ color: 0x272c35 });
+    const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+    function addRoad(x, z, w, d) {
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(w + 5, 0.25, d + 5), sidewalkMat);
+      sw.position.set(x, 0.12, z);
+      sw.receiveShadow = true;
+      scene.add(sw);
+
+      const r = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, d), roadMat);
+      r.position.set(x, 0.14, z);
+      r.receiveShadow = true;
+      scene.add(r);
+
+      const isH = w > d;
+      const len = isH ? w : d;
+      for (let i = -len / 2 + 8; i < len / 2 - 8; i += 14) {
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(isH ? 6 : 0.4, 0.31, isH ? 0.4 : 6), lineMat);
+        dash.position.set(isH ? x + i : x, 0.16, isH ? z : z + i);
+        scene.add(dash);
+      }
     }
-    window.addEventListener('resize', resize);
-    resize();
+    addRoad(0, -100, 360, 20);
+    addRoad(0, 0, 360, 20);
+    addRoad(0, 100, 360, 20);
+    addRoad(-100, 0, 20, 300);
+    addRoad(0, 0, 20, 300);
+    addRoad(100, 0, 20, 300);
 
-    // Dimensioni mondo
-    const WORLD_W = 2400;
-    const WORLD_H = 1800;
+    // Etichette 3D
+    function makeLabel(text, color) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(15,23,42,0.85)';
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.strokeStyle = color; ctx.lineWidth = 5;
+      ctx.strokeRect(3, 3, 250, 58);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(text, 128, 41);
+      const tex = new THREE.CanvasTexture(c);
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+      s.scale.set(18, 4.5, 1);
+      return s;
+    }
 
-    // Giocatore (Moto 50cc)
+    // Edifici con finestre
+    function makeBuildingTexture(baseColor) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = 'rgba(255, 250, 200, 0.45)';
+      for (let y = 14; y < 118; y += 26) {
+        for (let x = 14; x < 118; x += 26) {
+          ctx.fillRect(x, y, 14, 16);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    const places = [
+      { id: 'garage', type: 'garage', name: 'OFFICINA 50cc', x: -100, z: -128, w: 28, h: 12, d: 20, color: 0x0284c7, hex: '#38bdf8' },
+      { id: 'hideout', type: 'hideout', name: 'NASCONDIGLIO', x: 128, z: 128, w: 26, h: 11, d: 20, color: 0x16a34a, hex: '#4ade80' },
+      { id: 'atm1', type: 'rob', name: 'BANCOMAT', x: -45, z: -85, w: 8, h: 6, d: 5, color: 0xeab308, hex: '#facc15', reward: 220, duration: 2.2, stars: 1, cooldown: 0 },
+      { id: 'market', type: 'rob', name: 'MINIMARKET', x: 60, z: -128, w: 22, h: 10, d: 18, color: 0xf97316, hex: '#fb923c', reward: 480, duration: 3.5, stars: 2, cooldown: 0 },
+      { id: 'atm2', type: 'rob', name: 'BANCOMAT CENTRO', x: -55, z: 85, w: 8, h: 6, d: 5, color: 0xeab308, hex: '#facc15', reward: 260, duration: 2.2, stars: 1, cooldown: 0 },
+      { id: 'bank', type: 'rob', name: 'BANCA CENTRALE', x: 38, z: -32, w: 30, h: 20, d: 24, color: 0xdc2626, hex: '#f87171', reward: 1200, duration: 5.0, stars: 3, cooldown: 0 }
+    ];
+
+    places.forEach(p => {
+      const mat = new THREE.MeshLambertMaterial({ map: makeBuildingTexture(p.hex) });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), mat);
+      mesh.position.set(p.x, p.h / 2, p.z);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      scene.add(mesh);
+      p.mesh = mesh;
+      const lbl = makeLabel(p.name, p.hex);
+      lbl.position.set(p.x, p.h + 5.5, p.z);
+      scene.add(lbl);
+    });
+
+    // Palazzi di sfondo + alberi
+    for (let i = 0; i < 18; i++) {
+      const bx = (i % 2 === 0 ? -1 : 1) * (145 + Math.random() * 50);
+      const bz = -160 + (i * 20);
+      const bh = 16 + Math.random() * 22;
+      const b = new THREE.Mesh(
+        new THREE.BoxGeometry(18, bh, 18),
+        new THREE.MeshLambertMaterial({ map: makeBuildingTexture('#475569') })
+      );
+      b.position.set(bx, bh / 2, bz);
+      b.castShadow = true;
+      scene.add(b);
+    }
+    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
+    const leafMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+    for (let i = 0; i < 45; i++) {
+      const tx = (Math.random() - 0.5) * 330;
+      const tz = (Math.random() - 0.5) * 330;
+      if (Math.abs(tx) < 18 || Math.abs(tx - 100) < 18 || Math.abs(tx + 100) < 18) continue;
+      if (Math.abs(tz) < 18 || Math.abs(tz - 100) < 18 || Math.abs(tz + 100) < 18) continue;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 4, 6), trunkMat);
+      trunk.position.set(tx, 2, tz);
+      const leaves = new THREE.Mesh(new THREE.ConeGeometry(3.5, 9, 7), leafMat);
+      leaves.position.set(tx, 7.5, tz);
+      leaves.castShadow = true;
+      scene.add(trunk, leaves);
+    }
+
+    // --- MOTARD 50cc 3D DETTAGLIATO ---
+    const bikeRoot = new THREE.Group();
+    const bikeTilt = new THREE.Group();
+    bikeRoot.add(bikeTilt);
+
+    const tireMat = new THREE.MeshLambertMaterial({ color: 0x0f0f11 });
+    const rimMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+    const plasticMat = new THREE.MeshLambertMaterial({ color: 0x0ea5e9 });
+    const metalMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+
+    const wheelGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.38, 18);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const frontWheel = new THREE.Mesh(wheelGeo, tireMat);
+    frontWheel.position.set(0, 0.68, -1.45);
+    frontWheel.castShadow = true;
+    const rearWheel = new THREE.Mesh(wheelGeo, tireMat);
+    rearWheel.position.set(0, 0.68, 1.45);
+    rearWheel.castShadow = true;
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.72, 2.3), plasticMat);
+    frame.position.set(0, 1.25, 0);
+    frame.castShadow = true;
+
+    const fork = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.4, 0.16), metalMat);
+    fork.position.set(0, 1.25, -1.15);
+    fork.rotation.x = 0.25;
+
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.6, 10), rimMat);
+    exhaust.rotation.x = Math.PI / 2 + 0.15;
+    exhaust.position.set(0.36, 1.15, 0.9);
+
+    const handlebar = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.12, 0.12), rimMat);
+    handlebar.position.set(0, 1.92, -0.92);
+
+    const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.3, 0.2), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    headlight.position.set(0, 1.65, -1.2);
+
+    const riderTorso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.05, 0.56), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
+    riderTorso.position.set(0, 2.05, 0.25);
+    riderTorso.rotation.x = -0.18;
+    const riderHelmet = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 14), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+    riderHelmet.position.set(0, 2.88, 0.12);
+
+    bikeTilt.add(frontWheel, rearWheel, frame, fork, exhaust, handlebar, headlight, riderTorso, riderHelmet);
+    bikeRoot.position.set(-100, 0, -100);
+    scene.add(bikeRoot);
+
+    // --- AUDIO MOTORE 2T ---
+    let audioCtx = null, engineOsc = null, engineGain = null;
+    function initAudio() {
+      if (audioCtx) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      engineOsc = audioCtx.createOscillator();
+      engineOsc.type = 'sawtooth';
+      engineGain = audioCtx.createGain();
+      engineGain.gain.value = 0.0;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 420;
+      engineOsc.connect(filter);
+      filter.connect(engineGain);
+      engineGain.connect(audioCtx.destination);
+      engineOsc.start();
+    }
+
+    // --- STATO & TUNING ---
     const player = {
-      x: 420, y: 420,
-      angle: 0,
-      speed: 0,
-      cleanMoney: 250,
-      dirtyMoney: 0,
-      wanted: 0,
-      escapeTimer: 0,
-      robbing: null,
-      robProgress: 0
+      angle: Math.PI / 2, speed: 0, lean: 0, wheelie: 0,
+      cleanMoney: 250, dirtyMoney: 0, wanted: 0, escapeTimer: 0,
+      robbing: null, robProgress: 0
     };
 
-    // Sistema Tuning 50cc
     const tuning = {
       cilindro: {
-        name: "Cilindro",
-        level: 0,
+        name: "Cilindro", level: 0,
         tiers: [
-          { label: "50cc Originale", price: 0, maxSpeed: 5.5, accel: 0.14 },
-          { label: "70cc Base", price: 300, maxSpeed: 7.0, accel: 0.19 },
-          { label: "70cc Intermedio", price: 650, maxSpeed: 8.5, accel: 0.25 },
-          { label: "80cc Trofeo", price: 1200, maxSpeed: 10.2, accel: 0.32 }
+          { label: "50cc Originale", price: 0, maxSpeed: 0.85, accel: 0.022 },
+          { label: "70cc Base", price: 300, maxSpeed: 1.08, accel: 0.030 },
+          { label: "70cc Intermedio", price: 650, maxSpeed: 1.32, accel: 0.038 },
+          { label: "80cc Trofeo", price: 1200, maxSpeed: 1.62, accel: 0.048 }
         ]
       },
       marmitta: {
-        name: "Marmitta",
-        level: 0,
+        name: "Marmitta", level: 0,
         tiers: [
           { label: "Scarico Originale", price: 0, maxSpeed: 0, accel: 0 },
-          { label: "Espansione Stradale", price: 200, maxSpeed: 0.9, accel: 0.04 },
-          { label: "Scarico Racing", price: 500, maxSpeed: 1.8, accel: 0.08 }
+          { label: "Espansione Stradale", price: 200, maxSpeed: 0.14, accel: 0.006 },
+          { label: "Scarico Racing", price: 500, maxSpeed: 0.28, accel: 0.012 }
         ]
       },
       carburatore: {
-        name: "Carburatore",
-        level: 0,
+        name: "Carburatore", level: 0,
         tiers: [
           { label: "12mm Originale", price: 0, maxSpeed: 0, accel: 0 },
-          { label: "19mm Dell'Orto", price: 180, maxSpeed: 0.4, accel: 0.06 },
-          { label: "24mm Flat Slide", price: 450, maxSpeed: 1.0, accel: 0.12 }
+          { label: "19mm Dell'Orto", price: 180, maxSpeed: 0.08, accel: 0.009 },
+          { label: "24mm Flat Slide", price: 450, maxSpeed: 0.16, accel: 0.018 }
         ]
       },
       rapporti: {
-        name: "Rapporti (Pignone/Corona)",
-        level: 0,
+        name: "Rapporti", level: 0,
         tiers: [
           { label: "Rapporti Corti", price: 0, maxSpeed: 0, accel: 0 },
-          { label: "Rapporti Medi", price: 150, maxSpeed: 0.8, accel: 0.01 },
-          { label: "Rapporti Lunghi", price: 380, maxSpeed: 1.7, accel: 0.02 }
+          { label: "Rapporti Medi", price: 150, maxSpeed: 0.14, accel: 0.002 },
+          { label: "Rapporti Lunghi", price: 380, maxSpeed: 0.26, accel: 0.004 }
         ]
       }
     };
 
     function getBikeStats() {
-      let maxSpeed = 0;
-      let accel = 0;
+      let maxSpeed = 0, accel = 0;
       for (const k in tuning) {
         const t = tuning[k].tiers[tuning[k].level];
-        maxSpeed += t.maxSpeed;
-        accel += t.accel;
+        maxSpeed += t.maxSpeed; accel += t.accel;
       }
       return { maxSpeed, accel };
     }
 
-    // Luoghi sulla mappa
-    const places = [
-      { id: 'garage', type: 'garage', name: 'Officina 50cc', x: 260, y: 260, w: 180, h: 120, color: '#0284c7' },
-      { id: 'hideout', type: 'hideout', name: 'Nascondiglio (Ricicla)', x: 2000, y: 1480, w: 190, h: 120, color: '#16a34a' },
-      { id: 'atm1', type: 'rob', name: 'Bancomat', x: 950, y: 310, w: 80, h: 60, color: '#eab308', reward: 220, duration: 2.2, stars: 1, cooldown: 0 },
-      { id: 'market', type: 'rob', name: 'Minimarket', x: 1650, y: 280, w: 140, h: 100, color: '#f97316', reward: 480, duration: 3.5, stars: 2, cooldown: 0 },
-      { id: 'atm2', type: 'rob', name: 'Bancomat Centro', x: 600, y: 1380, w: 80, h: 60, color: '#eab308', reward: 260, duration: 2.2, stars: 1, cooldown: 0 },
-      { id: 'bank', type: 'rob', name: 'BANCA CENTRALE', x: 1120, y: 820, w: 220, h: 140, color: '#dc2626', reward: 1200, duration: 5.0, stars: 3, cooldown: 0 }
-    ];
-
-    // Strade (per orientarsi e correre)
-    const roads = [
-      { x: 180, y: 390, w: 2040, h: 120 },
-      { x: 180, y: 1000, w: 2040, h: 120 },
-      { x: 180, y: 1500, w: 2040, h: 120 },
-      { x: 450, y: 150, w: 120, h: 1500 },
-      { x: 1150, y: 150, w: 120, h: 1500 },
-      { x: 1850, y: 150, w: 120, h: 1500 }
-    ];
-
-    // Polizia AI
+    // --- POLIZIA 3D ---
     let cops = [];
-    function syncCops() {
-      const targetCount = player.wanted === 0 ? 0 : Math.min(5, player.wanted + 1);
-      while (cops.length < targetCount) {
-        const angle = Math.random() * Math.PI * 2;
-        const dist = 550;
-        cops.push({
-          x: Math.max(100, Math.min(WORLD_W - 100, player.x + Math.cos(angle) * dist)),
-          y: Math.max(100, Math.min(WORLD_H - 100, player.y + Math.sin(angle) * dist)),
-          angle: 0,
-          speed: 4.5 + Math.random() * 1.4,
-          siren: Math.random() * 10
-        });
-      }
-      if (player.wanted === 0) cops = [];
+    function createCop() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.35, 5.4), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
+      body.position.y = 0.9; body.castShadow = true;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.95, 2.7), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+      cab.position.set(0, 1.95, 0.2);
+      const rL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.3, 0.5), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      rL.position.set(-0.55, 2.58, 0.2);
+      const bL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.3, 0.5), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
+      bL.position.set(0.55, 2.58, 0.2);
+      g.add(body, cab, rL, bL);
+      scene.add(g);
+      return { mesh: g, rL, bL, speed: 0.65 + Math.random() * 0.22, siren: Math.random() * 10 };
     }
 
-    // Input tastiera
+    function syncCops() {
+      const target = player.wanted === 0 ? 0 : Math.min(5, player.wanted + 1);
+      while (cops.length < target) {
+        const c = createCop();
+        const a = Math.random() * Math.PI * 2;
+        c.mesh.position.set(
+          Math.max(-WORLD_HALF + 20, Math.min(WORLD_HALF - 20, bikeRoot.position.x + Math.cos(a) * 90)),
+          0,
+          Math.max(-WORLD_HALF + 20, Math.min(WORLD_HALF - 20, bikeRoot.position.z + Math.sin(a) * 90))
+        );
+        cops.push(c);
+      }
+      if (player.wanted === 0) { cops.forEach(c => scene.remove(c.mesh)); cops = []; }
+    }
+
+    // --- INPUT ---
     const keys = {};
-    window.addEventListener('keydown', (e) => {
+    window.addEventListener('keydown', e => {
+      initAudio();
       const k = e.key.toLowerCase();
       keys[k] = true;
       if (k === 'e' && !garageOpen) handleInteract();
       if (k === 'escape' && garageOpen) closeGarage();
     });
-    window.addEventListener('keyup', (e) => {
-      keys[e.key.toLowerCase()] = false;
-    });
+    window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
 
-    // Officina UI
+    // --- OFFICINA ---
     let garageOpen = false;
-    function openGarage() {
-      garageOpen = true;
-      player.speed = 0;
-      renderGarage();
-      document.getElementById('garageModal').style.display = 'flex';
-    }
-    function closeGarage() {
-      garageOpen = false;
-      document.getElementById('garageModal').style.display = 'none';
-    }
+    function openGarage() { garageOpen = true; player.speed = 0; renderGarage(); document.getElementById('garageModal').style.display = 'flex'; }
+    function closeGarage() { garageOpen = false; document.getElementById('garageModal').style.display = 'none'; }
     function renderGarage() {
-      const container = document.getElementById('partsList');
-      container.innerHTML = '';
-      for (const key in tuning) {
-        const part = tuning[key];
+      const list = document.getElementById('partsList');
+      list.innerHTML = '';
+      for (const k in tuning) {
+        const part = tuning[k];
         const curr = part.tiers[part.level];
         const next = part.tiers[part.level + 1];
         const row = document.createElement('div');
         row.className = 'partRow';
-        row.innerHTML = `
-          <div class="partInfo">
-            <strong>${part.name}: ${curr.label}</strong>
-            <span>${next ? 'Prossimo: ' + next.label + ' (€' + next.price + ')' : 'Livello MASSIMO!'}</span>
-          </div>
-        `;
+        row.innerHTML = `<div class="partInfo"><strong>${part.name}: ${curr.label}</strong><span>${next ? 'Prossimo: ' + next.label + ' (€' + next.price + ')' : 'Livello MASSIMO!'}</span></div>`;
         const btn = document.createElement('button');
-        if (!next) {
-          btn.textContent = 'MAX';
-          btn.disabled = true;
-        } else {
+        if (!next) { btn.textContent = 'MAX'; btn.disabled = true; }
+        else {
           btn.textContent = `Compra €${next.price}`;
           btn.disabled = player.cleanMoney < next.price;
           btn.onclick = () => {
             if (player.cleanMoney >= next.price) {
-              player.cleanMoney -= next.price;
-              part.level++;
-              renderGarage();
+              player.cleanMoney -= next.price; part.level++; renderGarage();
             }
           };
         }
         row.appendChild(btn);
-        container.appendChild(row);
+        list.appendChild(row);
       }
     }
 
     function getNearPlace() {
       for (const p of places) {
-        const cx = p.x + p.w / 2;
-        const cy = p.y + p.h / 2;
-        const dist = Math.hypot(player.x - cx, player.y - cy);
-        if (dist < Math.max(p.w, p.h) * 0.8 + 45) return p;
+        if (Math.hypot(bikeRoot.position.x - p.x, bikeRoot.position.z - p.z) < Math.max(p.w, p.d) * 0.72 + 15) return p;
       }
       return null;
     }
@@ -267,242 +454,160 @@
     function handleInteract() {
       const p = getNearPlace();
       if (!p) return;
-
-      if (p.type === 'garage') {
-        openGarage();
-      } else if (p.type === 'hideout') {
-        if (player.dirtyMoney > 0) {
-          player.cleanMoney += player.dirtyMoney;
-          player.dirtyMoney = 0;
-          player.wanted = 0;
-          player.escapeTimer = 0;
-          syncCops();
-        }
+      if (p.type === 'garage') openGarage();
+      else if (p.type === 'hideout' && player.dirtyMoney > 0) {
+        player.cleanMoney += player.dirtyMoney; player.dirtyMoney = 0; player.wanted = 0; syncCops();
       } else if (p.type === 'rob' && p.cooldown <= 0 && !player.robbing) {
-        player.robbing = p;
-        player.robProgress = 0;
+        player.robbing = p; player.robProgress = 0;
       }
     }
 
-    // Loop di gioco
+    // --- MINIMAPPA ---
+    const mm = document.getElementById('minimap').getContext('2d');
+    function drawMinimap() {
+      mm.clearRect(0, 0, 150, 150);
+      mm.fillStyle = '#1e293b'; mm.fillRect(0, 0, 150, 150);
+      const scale = 150 / (WORLD_HALF * 2);
+      const tx = x => (x + WORLD_HALF) * scale;
+      const tz = z => (z + WORLD_HALF) * scale;
+
+      places.forEach(p => {
+        mm.fillStyle = p.cooldown > 0 ? '#64748b' : p.hex;
+        mm.fillRect(tx(p.x) - 4, tz(p.z) - 4, 8, 8);
+      });
+      cops.forEach(c => {
+        mm.fillStyle = Math.sin(c.siren) > 0 ? '#ef4444' : '#3b82f6';
+        mm.beginPath(); mm.arc(tx(c.mesh.position.x), tz(c.mesh.position.z), 3.5, 0, Math.PI * 2); mm.fill();
+      });
+      mm.fillStyle = '#fff';
+      mm.beginPath(); mm.arc(tx(bikeRoot.position.x), tz(bikeRoot.position.z), 4, 0, Math.PI * 2); mm.fill();
+    }
+
+    // --- LOOP ---
     let lastTime = performance.now();
-    function update(dt) {
-      if (garageOpen) return;
-
-      const stats = getBikeStats();
-      const up = keys['w'] || keys['arrowup'];
-      const down = keys['s'] || keys['arrowdown'];
-      const left = keys['a'] || keys['arrowleft'];
-      const right = keys['d'] || keys['arrowright'];
-
-      if (up) player.speed += stats.accel;
-      else if (down) player.speed -= stats.accel * 1.1;
-      else player.speed *= 0.96;
-
-      player.speed = Math.max(-2.5, Math.min(stats.maxSpeed, player.speed));
-
-      if (Math.abs(player.speed) > 0.2) {
-        const turnRate = 0.055 * (player.speed >= 0 ? 1 : -1);
-        if (left) player.angle -= turnRate;
-        if (right) player.angle += turnRate;
-      }
-
-      player.x += Math.cos(player.angle) * player.speed;
-      player.y += Math.sin(player.angle) * player.speed;
-
-      player.x = Math.max(25, Math.min(WORLD_W - 25, player.x));
-      player.y = Math.max(25, Math.min(WORLD_H - 25, player.y));
-
-      // Cooldown rapine
-      for (const p of places) {
-        if (p.cooldown > 0) p.cooldown = Math.max(0, p.cooldown - dt);
-      }
-
-      // Logica rapina in corso
-      if (player.robbing) {
-        const p = player.robbing;
-        const cx = p.x + p.w / 2;
-        const cy = p.y + p.h / 2;
-        if (Math.hypot(player.x - cx, player.y - cy) > Math.max(p.w, p.h) * 0.9 + 60) {
-          player.robbing = null;
-          player.robProgress = 0;
-        } else {
-          player.robProgress += dt;
-          if (player.robProgress >= p.duration) {
-            player.dirtyMoney += p.reward;
-            player.wanted = Math.min(5, Math.max(player.wanted, p.stars));
-            player.escapeTimer = 15;
-            p.cooldown = 20;
-            player.robbing = null;
-            player.robProgress = 0;
-            syncCops();
-          }
-        }
-      }
-
-      // Polizia AI
-      let closestCop = Infinity;
-      for (const c of cops) {
-        c.siren += dt * 8;
-        const dx = player.x - c.x;
-        const dy = player.y - c.y;
-        const dist = Math.hypot(dx, dy);
-        closestCop = Math.min(closestCop, dist);
-
-        c.angle = Math.atan2(dy, dx);
-        const speedBoost = player.wanted * 0.35;
-        c.x += Math.cos(c.angle) * (c.speed + speedBoost);
-        c.y += Math.sin(c.angle) * (c.speed + speedBoost);
-
-        // Arrestato!
-        if (dist < 28) {
-          player.dirtyMoney = 0;
-          player.wanted = 0;
-          player.escapeTimer = 0;
-          player.x = 420;
-          player.y = 420;
-          player.speed = 0;
-          syncCops();
-          break;
-        }
-      }
-
-      // Fuga dalla polizia
-      if (player.wanted > 0) {
-        if (closestCop > 450) {
-          player.escapeTimer -= dt;
-          if (player.escapeTimer <= 0) {
-            player.wanted = 0;
-            syncCops();
-          }
-        } else {
-          player.escapeTimer = 15;
-        }
-      }
-
-      // Aggiorna HUD
-      document.getElementById('cleanMoney').textContent = `€ ${player.cleanMoney}`;
-      document.getElementById('dirtyMoney').textContent = `€ ${player.dirtyMoney}`;
-      document.getElementById('speedTxt').textContent = Math.round(Math.abs(player.speed) * 14);
-      document.getElementById('wantedTxt').textContent = '★'.repeat(player.wanted) + '☆'.repeat(5 - player.wanted);
-
-      const progEl = document.getElementById('progressTxt');
-      if (player.robbing) {
-        const pct = Math.min(100, Math.round((player.robProgress / player.robbing.duration) * 100));
-        progEl.textContent = `Rapina in corso... ${pct}% (non ti allontanare!)`;
-      } else if (player.wanted > 0 && closestCop > 450) {
-        progEl.textContent = `Stai seminando la polizia: ${Math.ceil(player.escapeTimer)}s`;
-      } else {
-        progEl.textContent = '';
-      }
-
-      const near = getNearPlace();
-      const promptEl = document.getElementById('prompt');
-      if (near && !player.robbing) {
-        if (near.type === 'garage') promptEl.textContent = 'Premi E per aprire l\'Officina Tuning';
-        else if (near.type === 'hideout') promptEl.textContent = player.dirtyMoney > 0 ? 'Premi E per riciclare i soldi e azzerare le stelle' : 'Nascondiglio (porta qui i soldi sporchi)';
-        else if (near.type === 'rob') {
-          promptEl.textContent = near.cooldown > 0 ? `In ricarica (${Math.ceil(near.cooldown)}s)` : `Premi E per rapinare ${near.name} (+€${near.reward})`;
-        }
-        promptEl.style.display = 'block';
-      } else {
-        promptEl.style.display = 'none';
-      }
-    }
-
-    function draw() {
-      const camX = Math.max(0, Math.min(WORLD_W - canvas.width, player.x - canvas.width / 2));
-      const camY = Math.max(0, Math.min(WORLD_H - canvas.height, player.y - canvas.height / 2));
-
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.save();
-      ctx.translate(-camX, -camY);
-
-      // Sfondo erba
-      ctx.fillStyle = '#2d4c2b';
-      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-
-      // Strade
-      ctx.fillStyle = '#333';
-      for (const r of roads) {
-        ctx.fillRect(r.x, r.y, r.w, r.h);
-      }
-
-      // Linee tratteggiate
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 4;
-      ctx.setLineDash([22, 18]);
-      for (const r of roads) {
-        ctx.beginPath();
-        if (r.w > r.h) {
-          ctx.moveTo(r.x, r.y + r.h / 2);
-          ctx.lineTo(r.x + r.w, r.y + r.h / 2);
-        } else {
-          ctx.moveTo(r.x + r.w / 2, r.y);
-          ctx.lineTo(r.x + r.w / 2, r.y + r.h);
-        }
-        ctx.stroke();
-      }
-      ctx.setLineDash([]);
-
-      // Edifici
-      for (const p of places) {
-        ctx.fillStyle = p.cooldown > 0 ? '#555' : p.color;
-        ctx.fillRect(p.x, p.y, p.w, p.h);
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(p.x, p.y, p.w, p.h);
-
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 14px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(p.name, p.x + p.w / 2, p.y + p.h / 2 + 5);
-      }
-
-      // Polizia
-      for (const c of cops) {
-        ctx.save();
-        ctx.translate(c.x, c.y);
-        ctx.rotate(c.angle);
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(-18, -11, 36, 22);
-        ctx.fillStyle = Math.sin(c.siren) > 0 ? '#ef4444' : '#3b82f6';
-        ctx.fillRect(-4, -9, 8, 18);
-        ctx.restore();
-      }
-
-      // Moto 50cc (Player)
-      ctx.save();
-      ctx.translate(player.x, player.y);
-      ctx.rotate(player.angle);
-      // Ruote
-      ctx.fillStyle = '#111';
-      ctx.fillRect(-16, -4, 10, 8);
-      ctx.fillRect(6, -4, 10, 8);
-      // Telaio moto
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(-10, -5, 20, 10);
-      // Manubrio
-      ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(5, -10, 3, 20);
-      // Pilota
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.arc(-2, 0, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.restore();
-    }
-
-    function loop(now) {
+    function animate(now) {
+      requestAnimationFrame(animate);
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
-      update(dt);
-      draw();
-      requestAnimationFrame(loop);
+
+      if (!garageOpen) {
+        const stats = getBikeStats();
+        const up = keys['w'] || keys['arrowup'];
+        const down = keys['s'] || keys['arrowdown'];
+        const left = keys['a'] || keys['arrowleft'];
+        const right = keys['d'] || keys['arrowright'];
+        const wheelieKey = keys[' '];
+
+        if (up) player.speed += stats.accel;
+        else if (down) player.speed -= stats.accel * 1.15;
+        else player.speed *= 0.96;
+
+        player.speed = Math.max(-0.4, Math.min(stats.maxSpeed, player.speed));
+
+        let targetLean = 0;
+        if (Math.abs(player.speed) > 0.03) {
+          const turn = 0.044 * (player.speed >= 0 ? 1 : -1);
+          if (left) { player.angle += turn; targetLean = 0.32; }
+          if (right) { player.angle -= turn; targetLean = -0.32; }
+        }
+        player.lean += (targetLean - player.lean) * 0.14;
+        const targetWheelie = (wheelieKey && player.speed > 0.25) ? 0.42 : 0;
+        player.wheelie += (targetWheelie - player.wheelie) * 0.12;
+
+        bikeRoot.rotation.y = player.angle;
+        bikeTilt.rotation.z = player.lean;
+        bikeTilt.rotation.x = player.wheelie;
+
+        bikeRoot.position.x -= Math.sin(player.angle) * player.speed;
+        bikeRoot.position.z -= Math.cos(player.angle) * player.speed;
+        bikeRoot.position.x = Math.max(-WORLD_HALF + 8, Math.min(WORLD_HALF - 8, bikeRoot.position.x));
+        bikeRoot.position.z = Math.max(-WORLD_HALF + 8, Math.min(WORLD_HALF - 8, bikeRoot.position.z));
+
+        frontWheel.rotation.x -= player.speed * 1.4;
+        rearWheel.rotation.x -= player.speed * 1.4;
+
+        // Audio motore 2T
+        if (engineOsc && engineGain && audioCtx) {
+          const ratio = Math.min(1, Math.abs(player.speed) / 1.8);
+          engineOsc.frequency.setTargetAtTime(75 + ratio * 195 + (tuning.marmitta.level * 18), audioCtx.currentTime, 0.05);
+          engineGain.gain.setTargetAtTime(up ? 0.06 : 0.015, audioCtx.currentTime, 0.08);
+        }
+
+        // Telecamera dinamica in terza persona
+        const dist = 13 + Math.abs(player.speed) * 3.5;
+        camera.position.lerp(new THREE.Vector3(
+          bikeRoot.position.x + Math.sin(player.angle) * dist,
+          bikeRoot.position.y + 6.8 + player.wheelie * 1.2,
+          bikeRoot.position.z + Math.cos(player.angle) * dist
+        ), 0.15);
+        camera.lookAt(bikeRoot.position.x, bikeRoot.position.y + 1.8, bikeRoot.position.z);
+
+        // Rapine e cooldown
+        places.forEach(p => { if (p.cooldown > 0) p.cooldown = Math.max(0, p.cooldown - dt); });
+        if (player.robbing) {
+          const p = player.robbing;
+          if (Math.hypot(bikeRoot.position.x - p.x, bikeRoot.position.z - p.z) > Math.max(p.w, p.d) * 0.8 + 18) player.robbing = null;
+          else {
+            player.robProgress += dt;
+            if (player.robProgress >= p.duration) {
+              player.dirtyMoney += p.reward;
+              player.wanted = Math.min(5, Math.max(player.wanted, p.stars));
+              player.escapeTimer = 15; p.cooldown = 20; player.robbing = null;
+              syncCops();
+            }
+          }
+        }
+
+        // Polizia
+        let closestCop = Infinity;
+        for (const c of cops) {
+          c.siren += dt * 10;
+          c.rL.visible = Math.sin(c.siren) > 0; c.bL.visible = !c.rL.visible;
+          const dx = bikeRoot.position.x - c.mesh.position.x;
+          const dz = bikeRoot.position.z - c.mesh.position.z;
+          const d = Math.hypot(dx, dz);
+          closestCop = Math.min(closestCop, d);
+          c.mesh.rotation.y = Math.atan2(dx, dz);
+          const spd = c.speed + player.wanted * 0.06;
+          c.mesh.position.x += (dx / d) * spd; c.mesh.position.z += (dz / d) * spd;
+          if (d < 4.4) {
+            player.dirtyMoney = 0; player.wanted = 0; player.speed = 0;
+            bikeRoot.position.set(-100, 0, -100); syncCops(); break;
+          }
+        }
+        if (player.wanted > 0) {
+          if (closestCop > 75) {
+            player.escapeTimer -= dt;
+            if (player.escapeTimer <= 0) { player.wanted = 0; syncCops(); }
+          } else player.escapeTimer = 15;
+        }
+
+        // HUD
+        document.getElementById('cleanMoney').textContent = `€ ${player.cleanMoney}`;
+        document.getElementById('dirtyMoney').textContent = `€ ${player.dirtyMoney}`;
+        document.getElementById('ccTxt').textContent = tuning.cilindro.tiers[tuning.cilindro.level].label;
+        document.getElementById('speedVal').textContent = Math.round(Math.abs(player.speed) * 90);
+        document.getElementById('wantedTxt').textContent = '★'.repeat(player.wanted) + '☆'.repeat(5 - player.wanted);
+
+        const progEl = document.getElementById('progressTxt');
+        if (player.robbing) progEl.textContent = `Rapina: ${Math.round((player.robProgress / player.robbing.duration) * 100)}%`;
+        else if (player.wanted > 0 && closestCop > 75) progEl.textContent = `Fuga: ${Math.ceil(player.escapeTimer)}s`;
+        else progEl.textContent = '';
+
+        const near = getNearPlace();
+        const promptEl = document.getElementById('prompt');
+        if (near && !player.robbing) {
+          if (near.type === 'garage') promptEl.textContent = "Premi E per aprire l'Officina 50cc";
+          else if (near.type === 'hideout') promptEl.textContent = player.dirtyMoney > 0 ? "Premi E per riciclare e azzerare le stelle" : "Nascondiglio (porta qui i soldi sporchi)";
+          else promptEl.textContent = near.cooldown > 0 ? `In ricarica (${Math.ceil(near.cooldown)}s)` : `Premi E per rapinare ${near.name} (+€${near.reward})`;
+          promptEl.style.display = 'block';
+        } else promptEl.style.display = 'none';
+
+        drawMinimap();
+      }
+      renderer.render(scene, camera);
     }
-    requestAnimationFrame(loop);
+    requestAnimationFrame(animate);
   </script>
 </body>
 </html>
